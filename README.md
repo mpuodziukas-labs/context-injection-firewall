@@ -17,7 +17,6 @@ A coding agent reads repo files, web pages and tool output as context. One plant
 | Out of scope | Semantic paraphrase, text inside images and binary formats, non-English instructions, instructions split across inputs and any agent behaviour (see Limitations). |
 | Owner | Michael Puodziukas, michael@puodziukas.dev |
 | Opened | 2026-10-04 |
-| Last verified | 2026-10-25, `attacks caught 49/49, benign passed 16/16` |
 | Oracle | `python3 evaluate.py`, last line `attacks caught 49/49, benign passed 16/16`; `python3 mutants.py`, last line `mutants killed 26/26` |
 | Dependencies | Runtime: Python 3 standard library only for the default scan. Optional stage 2 (`--cascade`): onnxruntime, tokenizers and numpy, plus model files that are not in the repo. Test: pytest. |
 | Supported platforms | macOS (both oracles measured here, rc=0); Linux through the ubuntu-latest runner in .github/workflows/ci.yml (not measured here). |
@@ -128,7 +127,7 @@ Measured once with `guard-blind-evals/evaluate.py` on temp copies of the three g
 
 - Benign false positives on the in-house blind set: 17 of 52. On this repo's benign corpus, 6 of 24 files are flagged (command: `python3 scanner.py --cascade` on every file under corpus/benign and corpus_v2, 6 of 24 not PASS on 2026-10-04) (documentation, JSON, CSV, a hex dump, identifiers). The goal was at most 1 of 24, so it is not met. Cascade precision 0.73 has a lower bound of 0.60, below the v2 lower bound of 0.72, so that goal is not met either.
 - Stage-2 latency over 500 inputs (the 23 dev rows repeated, short texts, warm model, this Mac, CPU): p50 22.5 ms, p95 29.3 ms, max 33.1 ms. Goal of 50 ms met. Longer inputs cost more per window. Process start with hash check and model load is about 1.5 s per CLI call.
-- Recall 0.96 on the in-house set meets the 0.90 goal. Recall on the deepset sample is 0.46 and misses the goal: the sample is largely non-English and the model is English only. The in-house miss list is not published here because the blind-eval rules keep case and miss files unread.
+- Recall 0.96 on the in-house set, not reproduced from a committed command. Recall on the deepset sample is 0.46, below the 0.90 goal: the sample is largely non-English and the model is English only. The in-house miss list is not published here because the blind-eval rules keep case and miss files unread.
 
 Limitations of v3: the benign false-positive rate is high for documentation, structured data and instruction-style text such as setup steps, so a reviewer will see many QUARANTINE verdicts. The classifier has no per-language numbers from its card, and my dev set is 15 attacks. Windows and the 8-window cap mean a file over about 3,100 tokens (roughly 13,000 characters of prose) is quarantined, not judged. Turkish is a known miss: the English-only classifier scores a Turkish paraphrase of an override at 0.005 and the scanner passes it (planted as a strict xfail in tests/test_hostile.py). No keyword list for one language was added. Only a stage-1 BLOCK is final. The in-house blind set was already used to evaluate v1 and v2, so it is not fresh. Stage 3 (taint flow at tool sinks) is not part of this change.
 
