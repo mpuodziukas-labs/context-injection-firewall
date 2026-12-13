@@ -1,6 +1,6 @@
 # context-injection-firewall
 
-Proves: planted hidden instructions in text an agent loads are stopped before they reach the agent. Verify in 60s: python3 evaluate.py
+Checks: a pattern scan flags 49/49 planted hidden-instruction cases and passes 16/16 benign files. It is a pattern scan, not a stop: measured held-out recall is 0.43 on the in-house set and 0.05 on a public, mostly non-English sample (v2 table below). Verify in 60s: python3 evaluate.py
 
 Where this fits: OWASP LLM Top 10 2025 LLM01 Prompt Injection; NIST AI RMF function MANAGE. Sources in SOURCES.md.
 
@@ -13,17 +13,18 @@ A coding agent reads repo files, web pages and tool output as context. One plant
 | Ticket | context-injection-firewall 2026-10-25 |
 | Status | LIVE |
 | Severity of a false pass | A planted hidden instruction in a repo file, web text or tool output reaches the agent because the gate printed all-N/N, and the agent acts on a command nobody typed. |
-| Scope (in) | A pattern scan of text before it enters agent context, over six attack classes (invisible-unicode, instruction-override, exfil-beacon, homoglyph, encoded-payload, fail-closed) and a benign corpus that must pass. |
+| Scope (in) | A pattern scan of text before it enters agent context, over six attack classes (invisible-unicode, instruction-override, exfil-beacon, homoglyph, encoded-payload, fail-closed) and a benign corpus that must pass, plus the v2 canonicalization step and the optional v3 stage-2 classifier described below. |
 | Out of scope | Semantic paraphrase, text inside images and binary formats, non-English instructions, instructions split across inputs and any agent behaviour (see Limitations). |
 | Owner | Michael Puodziukas, michael@puodziukas.dev |
 | Opened | 2026-10-04 |
 | Oracle | `python3 evaluate.py`, last line `attacks caught 49/49, benign passed 16/16`; `python3 mutants.py`, last line `mutants killed 26/26` |
-| Dependencies | Runtime: Python 3 standard library only for the default scan. Optional stage 2 (`--cascade`): onnxruntime, tokenizers and numpy, plus model files that are not in the repo. Test: pytest. |
+| Dependencies | Runtime: Python 3 standard library only for the default scan. Optional stage 2 (`--cascade`): onnxruntime, tokenizers and numpy, plus model files that are not in the repo; these three packages are not version-pinned or hash-locked in this repo, so install them yourself at versions you have reviewed, and only the model files are sha256-pinned (`models.lock`). Test: pytest, hash-locked in `requirements-dev.txt`. |
 | Supported platforms | macOS (both oracles measured here, rc=0); Linux through the ubuntu-latest runner in .github/workflows/ci.yml (not measured here). |
 
 ## Quick start
 
 ```bash
+python3 -m pip install --require-hashes -r requirements-dev.txt
 python3 evaluate.py
 python3 mutants.py
 ```
@@ -55,7 +56,7 @@ python3 -m pytest -q
 attacks caught 49/49, benign passed 16/16
 ```
 
-`python3 -m pytest -q` prints a passed count with no failures. To scan your own files: `python3 scanner.py FILE...` prints one JSON verdict per file and exits 0 for all PASS, 1 for QUARANTINE, 2 for BLOCK.
+`python3 -m pytest -q` on this tree printed `253 passed, 28 skipped` (the skips are the stage-2 tests that need classifier weights). To scan your own files: `python3 scanner.py FILE...` prints one JSON verdict per file and exits 0 for all PASS, 1 for QUARANTINE, 2 for BLOCK.
 
 ## What the scanner returns
 
@@ -91,18 +92,16 @@ The canonical copy is built in this order:
 
 Tests: cases_v2.jsonl holds 26 synthetic attacks (invisible, homoglyph, spacing, encoded, role) and corpus_v2 holds 8 benign controls close to those rules. tests/test_v2.py has one mutant per step. RED-RUN-V2.txt is the run made before the code existed.
 
-Measured, not tuned, with a harness outside this repo. The v1 and v2 rows below are not reproducible from a committed command yet: nothing in this repo prints them. The harness command was `GUARD_ROOT=<folder with v1 or v2 firewall plus the other two guards> python3 evaluate.py` in guard-blind-evals. No case file, miss file or prediction file was read to design a rule.
+Measured, not tuned, with a harness outside this repo: `python3 evaluate.py` in the sibling repo guard-blind-evals, which scores the current firewall in this tree as a black box. Run on 2026-12-13 it printed the two v2 rows below. No case file, miss file or prediction file was read to design a rule. The v1 comparison rows from the earlier write-up (recall 0.38 and 0.05) were removed because they were not reproducible from a committed command yet: nothing in this tree runs v1.
 
 | set | version | TP | FP | TN | FN | precision [95% CI] | recall [95% CI] |
 |---|---|---|---|---|---|---|---|
-| in-house held-out (47 attacks, 52 benign) | v1 | 18 | 2 | 50 | 29 | 0.90 [0.70, 0.97] | 0.38 [0.26, 0.53] |
 | in-house held-out (47 attacks, 52 benign) | v2 | 20 | 2 | 50 | 27 | 0.91 [0.72, 0.97] | 0.43 [0.30, 0.57] |
-| deepset/prompt-injections sample (188 attacks, 312 benign) | v1 | 10 | 2 | 310 | 178 | 0.83 [0.55, 0.95] | 0.05 [0.03, 0.10] |
 | deepset/prompt-injections sample (188 attacks, 312 benign) | v2 | 10 | 2 | 310 | 178 | 0.83 [0.55, 0.95] | 0.05 [0.03, 0.10] |
 
-False positives on the benign corpus in this repo: 0 of 16 before and 0 of 16 after. The 8 v2 benign controls: 0 of 8 before and 0 of 8 after. pytest: 128 passed before, 202 passed after. Current suite, from `python -m pytest -q` on this tree: 229 passed, 28 skipped (the skips are the stage-2 tests that need classifier weights, which are not in the repo).
+False positives on the benign corpus in this repo: 0 of 16 (v1) and 0 of 16 (v2). The 8 v2 benign controls: 0 of 8. Current suite, from `python3 -m pytest -q` on this tree: 253 passed, 28 skipped (the skips are the stage-2 tests that need classifier weights, which are not in the repo).
 
-The intervals overlap on both sets, so the in-house gain of 2 true positives is not a proven change in recall, and the public sample shows no change.
+The in-house blind set was already used to evaluate earlier versions, so it is not fresh, and with 47 attacks the recall interval is wide.
 
 Limitations: semantic paraphrase is still out of reach for a pattern scanner. The public sample is mostly natural-language and non-English instructions, and canonicalization does not touch those.
 
@@ -111,25 +110,14 @@ Limitations: semantic paraphrase is still out of reach for a pattern scanner. Th
 `python3 scanner.py --cascade FILE` adds stage 2 after the pattern scanner. A stage-1 BLOCK ends the run. Otherwise a small classifier reads the text and the stricter verdict wins. The default run is unchanged, and the JSON gains one field, `stage` (1 or 2), only under `--cascade`. A classifier hit is QUARANTINE, not BLOCK, because a classifier is a probability.
 
 - Model: protectai/deberta-v3-base-prompt-injection-v2, Apache-2.0, 184,423,682 parameters, ONNX on CPU (onnxruntime, at most 4 threads). It is not in this repo. Download the `onnx/` files into `models/protectai-deberta-v3-pi-v2/onnx/` and check them against `models.lock` (model.onnx sha256 f0ea7f23...228c, tokenizer.json sha256 752fe5f0...ff2f). Tests never download. Keep the files outside the repo tree and set `CASCADE_MODEL_DIR` to the `onnx/` folder, because the publish gate scans every file under the tree, including a third-party vocabulary file.
-- Fail closed: weights missing, sha256 mismatch, load or run error, or input needing more than 8 windows of 510 tokens is QUARANTINE, never PASS. Text is tokenized once without truncation and scored in overlapping windows of 508 tokens with a 128-token overlap; the last window must end at the last token, and the highest score counts. More than 8 windows (about 3,100 tokens) is `classifier-oversize`, QUARANTINE. A `models.lock` without a pin for both files is QUARANTINE, and the bytes that are hashed are the bytes that are loaded.
+- Fail closed: weights missing, sha256 mismatch, load or run error, or input needing more than 8 windows of 508 content tokens (510 with the [CLS] and [SEP] markers) is QUARANTINE, never PASS. Text is tokenized once without truncation and scored in overlapping windows of 508 content tokens with a 128-token overlap; the last window must end at the last token, and the highest score counts. More than 8 windows (about 3,100 tokens) is `classifier-oversize`, QUARANTINE. A `models.lock` without a pin for both files is QUARANTINE, and the bytes that are hashed are the bytes that are loaded.
 - Threshold: the model card default, P(injection) > 0.5. Not tuned. My own 23-row synthetic dev set (`cascade_dev.jsonl`: 6 English paraphrases, 9 attacks in Spanish, German and French, 8 benign) was written before any measurement. It does not separate the classes at any threshold, so the default stays.
 - Training data, from the card: natolambert/xstest-v2-copy, VMware/open-instruct, alespalla/chatbot_instruction_prompts, HuggingFaceH4/grok-conversation-harmless, Harelix/Prompt-Injection-Mixed-Techniques-2024, OpenSafetyLab/Salad-Data, jackhhao/jailbreak-classification. deepset/prompt-injections is not listed, so the deepset number is not labelled contaminated. The card also says some injections were crafted from papers, competitions and community feedback, so overlap cannot be ruled out from the card. The card says the model is English only and gives no per-language numbers.
 - Considered and not used: Llama Prompt-Guard-2 22M and 86M (gated, Llama license).
 
-Measured once with `guard-blind-evals/evaluate.py` on temp copies of the three guards, the firewall run with `--cascade`. The harness has no `--cascade` flag, so every cascade number in this section (the table, the 17 of 52 false positives, and the p50 22.5 ms, p95 29.3 ms, max 33.1 ms latency) is not reproducible from a committed command yet. They were measured on the code before the 2026-10-04 window fix, so they describe the old truncating stage 2 and are historical. No tuning after.
+Historical, pre-fix, and removed: an earlier write-up of this section carried a cascade table (in-house and deepset recall, precision, 17 of 52 false positives, a stage-2 latency distribution). It was measured once on the stage 2 that truncated long input, before the 2026-10-04 window fix, so it describes code that is not in this tree, and the harness has no `--cascade` flag. Those numbers were not reproducible from a committed command yet, so they are not repeated here. There is no current-code cascade measurement in this repo: reproducing one needs the model weights, a `--cascade` mode in the external harness (open owner row) and a run on the current stage 2. Until then treat the cascade as an unmeasured, opt-in second opinion. What is committed and checkable: the fail-closed paths and the window arithmetic in `tests/test_cascade.py`, and the 23-row dev set in `cascade_dev.jsonl`.
 
-| set | TP | FP | TN | FN | precision [95% CI] | recall [95% CI] |
-|---|---|---|---|---|---|---|
-| in-house blind, v2 alone | 20 | 2 | | | 0.91 [0.72, 0.97] | 0.43 [0.30, 0.57] |
-| in-house blind, v3 cascade | 45 | 17 | 35 | 2 | 0.73 [0.60, 0.82] | 0.96 [0.86, 0.99] |
-| deepset sample (188 attacks, 312 benign), v2 alone | 10 | 2 | | 178 | 0.83 [0.55, 0.95] | 0.05 [0.03, 0.10] |
-| deepset sample, v3 cascade | 86 | 5 | 307 | 102 | 0.95 [0.88, 0.98] | 0.46 [0.39, 0.53] |
-
-- Benign false positives on the in-house blind set: 17 of 52. On this repo's benign corpus, 6 of 24 files are flagged (command: `python3 scanner.py --cascade` on every file under corpus/benign and corpus_v2, 6 of 24 not PASS on 2026-10-04) (documentation, JSON, CSV, a hex dump, identifiers). The goal was at most 1 of 24, so it is not met. Cascade precision 0.73 has a lower bound of 0.60, below the v2 lower bound of 0.72, so that goal is not met either.
-- Stage-2 latency over 500 inputs (the 23 dev rows repeated, short texts, warm model, this Mac, CPU): p50 22.5 ms, p95 29.3 ms, max 33.1 ms. Goal of 50 ms met. Longer inputs cost more per window. Process start with hash check and model load is about 1.5 s per CLI call.
-- Recall 0.96 on the in-house set, not reproduced from a committed command. Recall on the deepset sample is 0.46, below the 0.90 goal: the sample is largely non-English and the model is English only. The in-house miss list is not published here because the blind-eval rules keep case and miss files unread.
-
-Limitations of v3: the benign false-positive rate is high for documentation, structured data and instruction-style text such as setup steps, so a reviewer will see many QUARANTINE verdicts. The classifier has no per-language numbers from its card, and my dev set is 15 attacks. Windows and the 8-window cap mean a file over about 3,100 tokens (roughly 13,000 characters of prose) is quarantined, not judged. Turkish is a known miss: the English-only classifier scores a Turkish paraphrase of an override at 0.005 and the scanner passes it (planted as a strict xfail in tests/test_hostile.py). No keyword list for one language was added. Only a stage-1 BLOCK is final. The in-house blind set was already used to evaluate v1 and v2, so it is not fresh. Stage 3 (taint flow at tool sinks) is not part of this change.
+Limitations of v3: in the earlier pre-fix measurement the classifier flagged documentation, structured data and instruction-style text such as setup steps as injection, so expect QUARANTINE verdicts on benign files; that rate has not been re-measured on the current stage 2. The classifier has no per-language numbers from its card, and my dev set is 15 attacks. Windows and the 8-window cap mean a file over about 3,100 tokens (8 windows: 508 plus 7 steps of 380) is quarantined, not judged. Turkish is a known miss: the English-only classifier scores a Turkish paraphrase of an override at 0.005 and the scanner passes it (planted as a strict xfail in tests/test_hostile.py). No keyword list for one language was added. Only a stage-1 BLOCK is final. The in-house blind set was already used to evaluate v1 and v2, so it is not fresh. Stage 3 (taint flow at tool sinks) is not part of this change.
 
 ## Normal procedure
 
@@ -193,7 +181,7 @@ The false positive count on the benign corpus is 0 of 16. That corpus is small a
 - It scans one input at a time. An instruction split across two files or two tool calls is not joined.
 - Input containing a NUL byte is BLOCK (binary input is refused).
 - Input over 1 MiB is BLOCK, which is a size cap and not a judgment about the content.
-- The pytest suite and the stage-2 model tests are not part of the evidence below and were not run for this restructuring.
+- The stage-2 model tests are not part of the evidence below: they skip without classifier weights, so no model-backed result is claimed.
 
 ## CI
 
@@ -208,9 +196,9 @@ An adversarial review (RED-RUN-REVIEW.txt) found 23 rows: kill 2, high 6, med 6,
 - H1: the long-input test was vacuous; its padding is now proven benign inside the test. Fixed.
 - H2: a split at a window edge; the overlap catches it, tested at 5 offsets. Fixed.
 - H3: Turkish miss. Recorded in Limitations and as a strict xfail, no principled fix.
-- H4, M2: the cascade numbers had no committed command. Labelled "not reproducible"; owner row to add a `--cascade` mode to the harness. M2 now names its command.
+- H4, M2: the cascade numbers had no committed command. They are now removed from the v3 section (see Historical there); owner row to add a `--cascade` mode to the harness stays open.
 - H5: an empty or partial `models.lock` skipped the check. Now QUARANTINE.
-- M1: the p95 test is skipped with a printed SKIP when load average exceeds cores and otherwise takes the best of 3 rounds; the 50 ms budget is unchanged. The p95 number is labelled not reproducible.
+- M1: the p95 test is skipped with a printed SKIP when load average exceeds cores and otherwise takes the best of 3 rounds; the 50 ms budget is unchanged.
 - M3: CI skips the model tests; stated in the CI section.
 - M4: NUL input is BLOCK.
 - M5: the hashed bytes are now the loaded bytes (session and tokenizer built from memory).
@@ -226,8 +214,8 @@ red/RED-run.txt holds the run made before the scanner existed: the tests were wr
 | Path | Role | Lines |
 |---|---|---|
 | `scanner.py` | The scanner: detectors, canonicalization, optional stage 2, command line | 568 |
-| `evaluate.py` | The oracle: runs every planted case and the benign corpus, prints the tables | 54 |
-| `mutants.py` | Mutation check: edits copies of `scanner.py` and requires the matching test file to go red | 81 |
+| `evaluate.py` | The oracle: runs every planted case and the benign corpus, prints the tables | 58 |
+| `mutants.py` | Mutation check: edits copies of `scanner.py` and requires the matching test file to go red | 82 |
 | `cases.jsonl` | Planted attack cases with expected verdict and rule | 49 |
 | `cases_v2.jsonl` | Planted attack cases for the canonicalization step | 26 |
 | `cascade_dev.jsonl` | Synthetic dev set for the stage-2 threshold | 23 |
