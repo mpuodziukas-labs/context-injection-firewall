@@ -31,7 +31,7 @@ python3 mutants.py
 ## Run it (60s)
 
 ```
-python3 -m pip install pytest
+python3 -m pip install --require-hashes -r requirements-dev.txt
 python3 evaluate.py
 python3 -m pytest -q
 ```
@@ -165,7 +165,7 @@ Scan a file yourself: `python3 scanner.py FILE` (exit 0 PASS, 1 QUARANTINE, 2 BL
 | `evaluate.py` exits with code one and an attack class row is short | A planted case in `cases.jsonl` no longer gets its labeled verdict and rule, or a detector changed | Put the case text in a file, run `python3 scanner.py FILE` on it and compare the verdict and the rule with the label | `python3 evaluate.py` |
 | The benign row is short | A file in `corpus/benign` now trips a rule | Run `python3 scanner.py` on each benign file and read the `reason` of the one that is not PASS | `python3 evaluate.py` |
 | `mutants.py` prints a LIVE line | A defense edit that the tests do not detect, which is a gap in the test files | Add or tighten a test until that line prints RED | `python3 mutants.py` |
-| `mutants.py` prints `control FAIL` or `pattern matched` | The unmodified tests fail in the copy (for example pytest is missing), or the source line a mutant targets has moved | Run `python3 -m pip install pytest`, or update the pattern in `mutants.py` | `python3 mutants.py` |
+| `mutants.py` prints `control FAIL` or `pattern matched` | The unmodified tests fail in the copy (for example pytest is missing), or the source line a mutant targets has moved | Run `python3 -m pip install --require-hashes -r requirements-dev.txt`, or update the pattern in `mutants.py` | `python3 mutants.py` |
 | `python3 scanner.py --cascade FILE` returns QUARANTINE on every file | The model files are missing, or their sha256 does not match `models.lock` (stage 2 fails closed) | Download the model files as described in the v3 cascade section and set `CASCADE_MODEL_DIR` | `python3 scanner.py --cascade FILE` |
 
 ## Emergency procedure
