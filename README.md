@@ -1,6 +1,6 @@
 # context-injection-firewall
 
-Checks: a pattern scan flags 49/49 planted hidden-instruction cases and passes 16/16 benign files. It is a pattern scan, not a stop: measured held-out recall is 0.43 on the in-house set and 0.05 on a public, mostly non-English sample (v2 table below). Run it in 60s: python3 evaluate.py
+Shows: a pattern scan flags 49/49 planted hidden-instruction cases and passes 16/16 benign files. It is a pattern scan, not a stop: measured held-out recall is 0.43 on the in-house set and 0.05 on a public, mostly non-English sample (v2 table below). Run it in 60s: python3 evaluate.py
 
 Where this fits: OWASP LLM Top 10 2025 LLM01 Prompt Injection; NIST AI RMF function MANAGE. Sources in SOURCES.md.
 
