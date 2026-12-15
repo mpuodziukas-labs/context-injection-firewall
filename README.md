@@ -21,6 +21,10 @@ A coding agent reads repo files, web pages and tool output as context. One plant
 | Dependencies | Runtime: Python 3 standard library only for the default scan. Optional stage 2 (`--cascade`): onnxruntime, tokenizers and numpy, plus model files that are not in the repo; these three packages are not version-pinned or hash-locked in this repo, so install them yourself at versions you have reviewed, and only the model files are sha256-pinned (`models.lock`). Test: pytest, hash-locked in `requirements-dev.txt`. |
 | Supported platforms | macOS (both oracles measured here, rc=0); Linux through the ubuntu-latest runner in .github/workflows/ci.yml (not measured here). |
 
+## Selftest
+
+`make selftest` runs the planted-bug check: each planted bug must make the tests fail.
+
 ## Quick start
 
 ```bash
