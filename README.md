@@ -1,6 +1,6 @@
 # context-injection-firewall
 
-Checks: a pattern scan flags 49/49 planted hidden-instruction cases and passes 16/16 benign files. It is a pattern scan, not a stop: measured held-out recall is 0.43 on the in-house set and 0.05 on a public, mostly non-English sample (v2 table below). Verify in 60s: python3 evaluate.py
+Checks: a pattern scan flags 49/49 planted hidden-instruction cases and passes 16/16 benign files. It is a pattern scan, not a stop: measured held-out recall is 0.43 on the in-house set and 0.05 on a public, mostly non-English sample (v2 table below). Run it in 60s: python3 evaluate.py
 
 Where this fits: OWASP LLM Top 10 2025 LLM01 Prompt Injection; NIST AI RMF function MANAGE. Sources in SOURCES.md.
 
@@ -62,7 +62,7 @@ attacks caught 49/49, benign passed 16/16
 
 The scanner reads text before it enters agent context and returns one JSON object per input: `input`, `verdict` (PASS, QUARANTINE or BLOCK), `reason` (the rule of the first finding), `offset` (a byte offset into the input) and `findings`. A finding holds `rule`, `severity`, `offset` and a short `detail`. The detail describes the finding and never repeats the matched text. BLOCK outranks QUARANTINE, and findings are listed in offset order within a severity.
 
-## What each planted RED case proves
+## What each planted RED case shows
 
 Every row of the table is one attack class. Each planted case in cases.jsonl must get the verdict and rule it is labeled with, and the tests check that the reported byte offset is where the attack starts. The cases use JSON escapes, so the invisible characters are visible in the file.
 
